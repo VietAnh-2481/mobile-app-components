@@ -11,7 +11,11 @@
 - **Home**: tìm kiếm, lọc theo danh mục, sự kiện nổi bật, sự kiện quanh bạn.
 - **Event Detail**: thông tin sự kiện, người tổ chức, đặt chỗ.
 - **Map View**: bản đồ kéo/zoom, ghim sự kiện, lọc danh mục, carousel sự kiện.
-- **Profile / Menu**: thông tin người dùng, cài đặt, đăng xuất.
+- **Profile / Menu**: thông tin người dùng, thống kê vé và sự kiện đã lưu, cài đặt, đăng xuất.
+- **Đặt vé**: chọn loại vé (Standard / VIP), số lượng, tính tổng tiền và phí, nhận vé điện tử có mã QR minh hoạ.
+- **My Events**: danh sách vé đã đặt và sự kiện đã lưu.
+- **Thông báo**: số thông báo chưa đọc trên Home, đánh dấu đã đọc.
+- **Lưu sự kiện dùng chung**: lưu ở Home, Map hay Detail đều đồng bộ (React Context).
 - **Điều hướng có lịch sử**: nút quay lại, nút Back Android và vuốt mép trái (iOS) đều quay về màn trước.
 
 ---
@@ -35,9 +39,11 @@ RNComponent/
 │   ├── events/             # Ảnh sự kiện (Unsplash, giấy phép miễn phí)
 │   └── *.png               # Icon giao diện (mail, password, location, calendar,...)
 ├── src/
-│   ├── components/         # Button, Input, Text, Space, TabBar, BackButton, SwipeBack, Icons, RealMap
+│   ├── components/         # Button, Input, Text, Space, TabBar, BackButton, ScreenHeader, SwipeBack, Icons, RealMap
 │   ├── constants/          # appColors.js (bảng màu, bo góc)
-│   └── screens/            # 10 màn hình
+│   ├── context/            # AppContext: sự kiện đã lưu, vé, thông báo
+│   ├── data/               # events.js: dữ liệu sự kiện + hàm định dạng giá
+│   └── screens/            # 14 màn hình
 ├── App.js                  # Điều hướng dạng stack + xử lý nút Back
 ├── index.js
 └── package.json

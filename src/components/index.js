@@ -15,3 +15,4 @@ export {
   Dot,
 } from './Icons';
 export { BackButton } from './BackButton';
+export { ScreenHeader } from './ScreenHeader';
