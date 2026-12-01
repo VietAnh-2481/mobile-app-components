@@ -12,21 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { appColors, radius } from '../constants/appColors';
 import { Text, BackButton, HeartIcon, ArrowIcon } from '../components';
+import MapView, { Marker } from 'react-native-maps';
+import { LOCAL_EVENTS } from '../data/events';
+import { openDirections, openInGoogleMaps } from '../utils/maps';
 
-const DEFAULT_EVENT = {
-  id: 'e1',
-  title: 'Saigon Summer Music Night',
-  date: '14 JULY',
-  time: '7:00 PM - 11:00 PM',
-  location: 'Hoa Binh Theater, District 10',
-  joinedCount: 86,
-  price: '180.000đ',
-  tag: 'Live music',
-};
-
-const ABOUT_SHORT =
-  'A night built for good company: local bands, open-air seating and a crowd that came for the music, not their phones.';
-const ABOUT_LONG = `${ABOUT_SHORT} Doors open 30 minutes early. Your ticket covers entry, one welcome drink and access to the rooftop lounge after the show.`;
+// Mặc định: sự kiện đầu tiên trong dữ liệu (khi mở màn mà chưa chọn sự kiện)
+const DEFAULT_EVENT = LOCAL_EVENTS[0];
 
 const capitalize = (s = '') => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 
@@ -37,6 +28,8 @@ export const EventDetailScreen = ({ event, onNavigateBack, onBookTicket }) => {
   const [isFollowing, setIsFollowing] = useState(false);
 
   const data = { ...DEFAULT_EVENT, ...(event || {}) };
+  const about = data.description || 'Details for this event will be announced soon.';
+  const hasCoords = typeof data.latitude === 'number' && typeof data.longitude === 'number';
   const [day, month = 'JUNE'] = data.date.split(' ');
   const [startTime, endTime] = (data.time || '').split(' - ');
   const isSaved = isSavedFn(data.id);
@@ -82,7 +75,7 @@ export const EventDetailScreen = ({ event, onNavigateBack, onBookTicket }) => {
               <Text text={`${day} ${capitalize(month)}`} size={17} weight="700" color={appColors.text} />
               <Text text={`${startTime || '4:00 PM'} – ${endTime || '9:00 PM'}`} size={12} color={appColors.textSecondary} />
             </View>
-            <TouchableOpacity style={styles.gridCard} activeOpacity={0.8}>
+            <TouchableOpacity style={styles.gridCard} activeOpacity={0.8} onPress={() => openDirections(data)}>
               <Text text="WHERE" size={10} weight="700" color={appColors.textLight} style={styles.gridLabel} />
               <Text text={data.location} size={14} weight="700" color={appColors.text} numberOfLines={2} />
               <Text text="Get directions ›" size={12} weight="600" color={appColors.accent} />
@@ -95,8 +88,8 @@ export const EventDetailScreen = ({ event, onNavigateBack, onBookTicket }) => {
               <Text text="E" size={18} weight="800" color={appColors.white} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text text="Saigon Live Collective" size={15} weight="700" color={appColors.text} />
-              <Text text="Host · 42 events this year" size={12} color={appColors.textSecondary} />
+              <Text text={data.organizer || 'Evently Host'} size={15} weight="700" color={appColors.text} />
+              <Text text="Organizer · verified host" size={12} color={appColors.textSecondary} />
             </View>
             <TouchableOpacity
               style={[styles.followBtn, isFollowing && styles.followBtnOn]}
@@ -129,10 +122,48 @@ export const EventDetailScreen = ({ event, onNavigateBack, onBookTicket }) => {
 
           {/* About */}
           <Text text="About" size={18} weight="700" color={appColors.text} style={styles.aboutTitle} />
-          <Text text={isExpanded ? ABOUT_LONG : ABOUT_SHORT} size={15} color={appColors.textSecondary} style={styles.about} />
+          <Text text={about} numberOfLines={isExpanded ? undefined : 3} size={15} color={appColors.textSecondary} style={styles.about} />
           <TouchableOpacity onPress={() => setIsExpanded(!isExpanded)} activeOpacity={0.7}>
             <Text text={isExpanded ? 'Show less' : 'Read more'} size={14} weight="700" color={appColors.text} style={styles.underline} />
           </TouchableOpacity>
+
+          {/* Vị trí trên bản đồ — bấm để mở Google Maps */}
+          {hasCoords && (
+            <>
+              <Text text="Location" size={18} weight="700" color={appColors.text} style={styles.aboutTitle} />
+              <TouchableOpacity activeOpacity={0.9} onPress={() => openInGoogleMaps(data)} style={styles.mapCard}>
+                <View pointerEvents="none">
+                  <MapView
+                    style={styles.miniMap}
+                    initialRegion={{ latitude: data.latitude, longitude: data.longitude, latitudeDelta: 0.012, longitudeDelta: 0.012 }}
+                    scrollEnabled={false}
+                    zoomEnabled={false}
+                    rotateEnabled={false}
+                    pitchEnabled={false}
+                    toolbarEnabled={false}
+                    liteMode
+                  >
+                    <Marker coordinate={{ latitude: data.latitude, longitude: data.longitude }} pinColor={appColors.accent} />
+                  </MapView>
+                </View>
+                <View style={styles.mapInfo}>
+                  <Text text={data.location} size={14} weight="700" color={appColors.text} numberOfLines={1} />
+                  {data.address ? (
+                    <Text text={data.address} size={12} color={appColors.textSecondary} numberOfLines={2} style={{ marginTop: 2 }} />
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+              <View style={styles.mapActions}>
+                <TouchableOpacity style={styles.mapBtnLight} onPress={() => openInGoogleMaps(data)} activeOpacity={0.8}>
+                  <Text text="Open in Google Maps" size={13} weight="700" color={appColors.text} />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.mapBtnDark} onPress={() => openDirections(data)} activeOpacity={0.85}>
+                  <ArrowIcon size={13} color={appColors.white} />
+                  <Text text="Directions" size={13} weight="700" color={appColors.white} />
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
         </View>
       </ScrollView>
 
@@ -295,6 +326,46 @@ const styles = StyleSheet.create({
   },
   underline: {
     textDecorationLine: 'underline',
+  },
+  mapCard: {
+    marginTop: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: appColors.border,
+    backgroundColor: appColors.white,
+    overflow: 'hidden',
+  },
+  miniMap: {
+    width: '100%',
+    height: 160,
+  },
+  mapInfo: {
+    padding: 14,
+  },
+  mapActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  mapBtnLight: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: appColors.gray,
+    backgroundColor: appColors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapBtnDark: {
+    flex: 1,
+    height: 46,
+    borderRadius: radius.md,
+    backgroundColor: appColors.primary,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bottomBar: {
     position: 'absolute',

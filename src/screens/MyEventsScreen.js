@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
 import { Text, Button, TabBar, BookmarkIcon, ChevronIcon } from '../components';
 import { useApp } from '../context/AppContext';
-import { getEventById, formatPrice } from '../data/events';
+import { formatPrice } from '../data/events';
 
 const EmptyState = ({ title, body, cta, onPress }) => (
   <View style={styles.empty}>
@@ -25,7 +25,7 @@ export const MyEventsScreen = ({
   onTabPress,
 }) => {
   const insets = useSafeAreaInsets();
-  const { tickets, savedIds, toggleSaved } = useApp();
+  const { tickets, savedIds, toggleSaved, getEventById } = useApp();
   const [tab, setTab] = useState(initialTab);
   const savedEvents = savedIds.map(getEventById).filter(Boolean);
 

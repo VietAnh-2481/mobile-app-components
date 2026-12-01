@@ -45,3 +45,6 @@ yarn-error.*
 .expo-verify/
 .vscode/
 .claude/settings.local.json
+
+# backend runtime data
+backend/data/

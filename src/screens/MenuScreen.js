@@ -47,7 +47,8 @@ const Group = ({ title, children }) => (
 
 export const MenuScreen = ({ onNavigateBack, onNavigateTo }) => {
   const insets = useSafeAreaInsets();
-  const { tickets, savedIds } = useApp();
+  const { tickets, savedIds, user, logout, isOffline } = useApp();
+  const initials = (user?.name || 'Guest').trim().split(/\s+/).slice(-2).map((w) => w.charAt(0).toUpperCase()).join('');
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [notify, setNotify] = useState(true);
   const go = (key) => () => onNavigateTo?.(key);
@@ -76,12 +77,12 @@ export const MenuScreen = ({ onNavigateBack, onNavigateTo }) => {
         <View style={styles.card}>
           <View style={styles.cardTop}>
             <View style={styles.avatar}>
-              <Text text="VA" size={20} weight="800" color={appColors.text} />
+              <Text text={initials} size={20} weight="800" color={appColors.text} />
               <View style={styles.online} />
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
-              <Text text="Việt Anh" size={18} weight="700" color={appColors.white} />
-              <Text text="vietanh2481@gmail.com" size={12} color="#8E8E93" numberOfLines={1} />
+              <Text text={user?.name || 'Guest'} size={18} weight="700" color={appColors.white} />
+              <Text text={isOffline ? `${user?.email || ''} · offline` : user?.email || ''} size={12} color="#8E8E93" numberOfLines={1} />
             </View>
           </View>
 
@@ -133,7 +134,10 @@ export const MenuScreen = ({ onNavigateBack, onNavigateTo }) => {
 
         <Space height={8} />
 
-        <TouchableOpacity style={styles.logout} activeOpacity={0.8} onPress={go('logout')}>
+        <TouchableOpacity style={styles.logout} activeOpacity={0.8} onPress={() => {
+            logout();
+            onNavigateTo?.('logout');
+          }}>
           <Text text="Log out" size={15} weight="700" color={appColors.danger} />
         </TouchableOpacity>
 

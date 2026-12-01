@@ -11,15 +11,24 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
-import { Text, Space, Button, BackButton } from '../components';
+import { Text, Space, Button, BackButton, Input, FormMessage } from '../components';
+import { useApp } from '../context/AppContext';
 
 const CODE_LENGTH = 4;
 
 export const VerificationScreen = ({
   email = 'vietanh2481@gmail.com',
+  purpose = 'verify', // 'verify' (đăng ký) | 'reset' (quên mật khẩu)
+  devCode: initialDevCode,
   onNavigateBack,
   onVerifySuccess,
 }) => {
+  const { verifyCode, resendCode } = useApp();
+  const [devCode, setDevCode] = useState(initialDevCode);
+  const [newPassword, setNewPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const isReset = purpose === 'reset';
   const [code, setCode] = useState(Array(CODE_LENGTH).fill(''));
   const [timer, setTimer] = useState(30);
   const [focusedIndex, setFocusedIndex] = useState(0);
@@ -70,11 +79,36 @@ export const VerificationScreen = ({
     }
   };
 
-  const handleResend = () => {
-    if (timer === 0) {
+  const handleResend = async () => {
+    if (timer !== 0) return;
+    setError('');
+    try {
+      const res = await resendCode(email, purpose);
+      setDevCode(res.devCode);
       setTimer(30);
       setCode(Array(CODE_LENGTH).fill(''));
       focusAt(0);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (isReset && newPassword.length < 6) {
+      setError('New password must be at least 6 characters.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      await verifyCode(email, code.join(''), purpose, isReset ? newPassword : undefined);
+      onVerifySuccess?.();
+    } catch (err) {
+      setError(err.message);
+      setCode(Array(CODE_LENGTH).fill(''));
+      focusAt(0);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -141,11 +175,30 @@ export const VerificationScreen = ({
             })}
           </View>
 
-          <Space height={40} />
+          {isReset && (
+            <View style={{ marginTop: 28 }}>
+              <Input
+                label="New password"
+                value={newPassword}
+                onChangeText={setNewPassword}
+                placeholder="At least 6 characters"
+                isPassword
+              />
+            </View>
+          )}
+
+          <Space height={24} />
+
+          {/* Chưa có dịch vụ gửi email thật → hiện mã do server tạo để demo */}
+          {devCode ? (
+            <FormMessage tone="info" text={`Demo mode: your code is ${devCode} (also printed in the server log).`} style={{ marginBottom: 12 }} />
+          ) : null}
+          <FormMessage text={error} style={{ marginBottom: 12 }} />
 
           <Button
-            text="Confirm"
-            onPress={() => onVerifySuccess?.(code.join(''))}
+            text={isReset ? 'Reset password' : 'Confirm'}
+            onPress={handleConfirm}
+            loading={loading}
             disabled={!isFilledAll}
           />
 

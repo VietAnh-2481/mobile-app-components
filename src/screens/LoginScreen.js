@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
-import { Text, Space, Button, Input, ArrowIcon } from '../components';
+import { Text, Space, Button, Input, ArrowIcon, FormMessage } from '../components';
+import { useApp } from '../context/AppContext';
 
 export const LoginScreen = ({
   onNavigateToSignUp,
@@ -20,6 +21,31 @@ export const LoginScreen = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isRemember, setIsRemember] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { login, continueOffline, serverOnline, apiUrl, refreshEvents } = useApp();
+
+  const handleLogin = async () => {
+    if (!email.trim() || !password) {
+      setError('Please enter your email and password.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      await login(email, password);
+      onLoginSuccess?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOffline = () => {
+    continueOffline();
+    onLoginSuccess?.();
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -90,13 +116,44 @@ export const LoginScreen = ({
           />
         </View>
 
-        <Space height={32} />
+        <Space height={20} />
+
+        <FormMessage text={error} style={{ marginBottom: 14 }} />
 
         <Button
           text="Log in"
-          onPress={() => onLoginSuccess?.()}
+          onPress={handleLogin}
+          loading={loading}
           icon={<ArrowIcon size={16} color={appColors.white} />}
         />
+
+        <Space height={14} />
+
+        {/* Trạng thái kết nối back end */}
+        <TouchableOpacity style={styles.serverRow} onPress={refreshEvents} activeOpacity={0.7}>
+          <View
+            style={[
+              styles.serverDot,
+              { backgroundColor: serverOnline ? appColors.success : serverOnline === false ? appColors.danger : appColors.gray2 },
+            ]}
+          />
+          <Text
+            text={
+              serverOnline
+                ? 'Connected to server · demo: vietanh2481@gmail.com / 123456'
+                : serverOnline === false
+                ? `Server offline (${apiUrl}) · tap to retry`
+                : 'Checking server...'
+            }
+            size={12}
+            color={appColors.textSecondary}
+            style={{ flex: 1 }}
+          />
+        </TouchableOpacity>
+
+        {serverOnline === false && (
+          <Button type="ghost" text="Continue offline (demo data)" onPress={handleOffline} style={{ marginTop: 12 }} />
+        )}
 
         <Space height={32} />
 
@@ -224,6 +281,16 @@ const styles = StyleSheet.create({
   },
   underline: {
     textDecorationLine: 'underline',
+  },
+  serverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  serverDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
 });
 

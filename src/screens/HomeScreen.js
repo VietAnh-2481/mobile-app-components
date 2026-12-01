@@ -13,10 +13,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { appColors, radius } from '../constants/appColors';
-import { FEATURED_EVENTS, NEARBY_EVENTS } from '../data/events';
 import {
   Text,
   Space,
+  FormMessage,
   TabBar,
   SearchIcon,
   FilterIcon,
@@ -39,15 +39,16 @@ const byCategory = (cat) => (ev) => cat === 'all' || ev.categoryId === cat;
 
 export const HomeScreen = ({ onOpenDrawer, onNotificationPress, onEventPress, onNavigateToMap, onOpenMyEvents }) => {
   const insets = useSafeAreaInsets();
-  const { isSaved, toggleSaved, unreadCount } = useApp();
+  const { isSaved, toggleSaved, unreadCount, events, user, isOffline, serverOnline } = useApp();
+  const firstName = (user?.name || 'there').split(' ').slice(-2).join(' ');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
   const matchesQuery = (ev) =>
     !searchQuery.trim() || ev.title.toLowerCase().includes(searchQuery.trim().toLowerCase());
 
-  const featured = FEATURED_EVENTS.filter(byCategory(selectedCategory)).filter(matchesQuery);
-  const nearby = NEARBY_EVENTS.filter(byCategory(selectedCategory)).filter(matchesQuery);
+  const featured = events.filter((e) => e.section === 'featured').filter(byCategory(selectedCategory)).filter(matchesQuery);
+  const nearby = events.filter((e) => e.section !== 'featured').filter(byCategory(selectedCategory)).filter(matchesQuery);
 
 
   const handleTab = (key) => {
@@ -77,7 +78,7 @@ export const HomeScreen = ({ onOpenDrawer, onNotificationPress, onEventPress, on
         {/* Top bar */}
         <View style={styles.topBar}>
           <TouchableOpacity onPress={onOpenDrawer} activeOpacity={0.8} style={styles.avatar}>
-            <Text text="V" size={16} weight="700" color={appColors.white} />
+            <Text text={(user?.name || 'E').trim().split(' ').pop().charAt(0).toUpperCase()} size={16} weight="700" color={appColors.white} />
           </TouchableOpacity>
 
           <View style={styles.locationBlock}>
@@ -104,9 +105,17 @@ export const HomeScreen = ({ onOpenDrawer, onNotificationPress, onEventPress, on
 
         {/* Heading */}
         <View style={styles.headingBlock}>
-          <Text text="Hi Việt Anh," size={16} color={appColors.textSecondary} />
+          <Text text={`Hi ${firstName},`} size={16} color={appColors.textSecondary} />
           <Text text={'Find your next\ngreat night out.'} size={28} weight="800" color={appColors.text} style={styles.heading} />
         </View>
+
+        {isOffline && (
+          <FormMessage
+            tone="warning"
+            text={serverOnline === false ? 'Offline mode: showing demo data. Start the backend to sync.' : 'Offline mode: bookings are stored on this phone only.'}
+            style={{ marginHorizontal: 24, marginTop: 16 }}
+          />
+        )}
 
         {/* Search */}
         <View style={styles.searchRow}>

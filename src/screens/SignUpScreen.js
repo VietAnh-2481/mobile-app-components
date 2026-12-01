@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
-import { Text, Space, Button, Input, BackButton } from '../components';
+import { Text, Space, Button, Input, BackButton, FormMessage } from '../components';
+import { useApp } from '../context/AppContext';
 
 // Đánh giá độ mạnh mật khẩu đơn giản: 0 - 4
 const getStrength = (pwd) => {
@@ -30,6 +31,27 @@ export const SignUpScreen = ({ onNavigateToLogin, onSignUpSuccess }) => {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agree, setAgree] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { register } = useApp();
+
+  const handleSubmit = async () => {
+    if (fullName.trim().length < 2) return setError('Please enter your full name.');
+    if (!/\S+@\S+\.\S+/.test(email)) return setError('Please enter a valid email.');
+    if (password.length < 6) return setError('Password must be at least 6 characters.');
+    if (password !== confirmPassword) return setError("Passwords don't match.");
+    if (!agree) return setError('Please accept the Terms and Privacy Policy.');
+    setError('');
+    setLoading(true);
+    try {
+      const { devCode } = await register(fullName, email, password);
+      onSignUpSuccess?.(email.trim().toLowerCase(), devCode);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const strength = getStrength(password);
   const mismatch = confirmPassword.length > 0 && confirmPassword !== password;
@@ -113,12 +135,11 @@ export const SignUpScreen = ({ onNavigateToLogin, onSignUpSuccess }) => {
           </Text>
         </TouchableOpacity>
 
-        <Space height={28} />
+        <Space height={24} />
 
-        <Button
-          text="Continue"
-          onPress={() => onSignUpSuccess?.(email || 'vietanh2481@gmail.com')}
-        />
+        <FormMessage text={error} style={{ marginBottom: 14 }} />
+
+        <Button text="Continue" onPress={handleSubmit} loading={loading} />
 
         <Space height={20} />
 

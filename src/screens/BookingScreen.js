@@ -2,15 +2,16 @@ import React, { useState } from 'react';
 import { View, StyleSheet, ScrollView, Image, TouchableOpacity, StatusBar } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
-import { Text, Space, Button, ScreenHeader, PlusIcon } from '../components';
-import { useApp, TICKET_TYPES } from '../context/AppContext';
+import { Text, Space, Button, ScreenHeader, PlusIcon, FormMessage } from '../components';
+import { useApp, TICKET_TYPES, SERVICE_FEE } from '../context/AppContext';
 import { parsePrice, formatPrice } from '../data/events';
 
 const MAX_QTY = 10;
 
 export const BookingScreen = ({ event, onNavigateBack, onConfirm }) => {
   const insets = useSafeAreaInsets();
-  const { bookTicket } = useApp();
+  const { bookTicket, isOffline } = useApp();
+  const [error, setError] = useState('');
   const [typeId, setTypeId] = useState('standard');
   const [quantity, setQuantity] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -22,17 +23,21 @@ export const BookingScreen = ({ event, onNavigateBack, onConfirm }) => {
   const type = TICKET_TYPES.find((t) => t.id === typeId);
   const unit = base * type.multiplier;
   const subtotal = unit * quantity;
-  const fee = isFree ? 0 : Math.round(subtotal * 0.03);
+  const fee = isFree ? 0 : Math.round(subtotal * SERVICE_FEE);
   const total = subtotal + fee;
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
+    setError('');
     setLoading(true);
-    // Giả lập gọi API thanh toán
-    setTimeout(() => {
-      const ticket = bookTicket(event, { quantity, typeId });
-      setLoading(false);
+    try {
+      // Server tính lại giá và tạo vé (offline: tạo vé trong máy)
+      const ticket = await bookTicket(event, { quantity, typeId });
       onConfirm?.(ticket);
-    }, 700);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -120,6 +125,10 @@ export const BookingScreen = ({ event, onNavigateBack, onConfirm }) => {
       </ScrollView>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+        <FormMessage text={error} style={{ marginBottom: 10 }} />
+        {isOffline && (
+          <Text text="Offline mode: this ticket is saved on this phone only." size={12} color={appColors.textLight} style={{ textAlign: 'center', marginBottom: 8 }} />
+        )}
         <Button
           text={isFree ? 'Get free ticket' : `Pay ${formatPrice(total)}`}
           onPress={handleConfirm}

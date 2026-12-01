@@ -10,14 +10,32 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { appColors, radius } from '../constants/appColors';
-import { Text, Space, Button, Input, BackButton } from '../components';
+import { Text, Space, Button, Input, BackButton, FormMessage } from '../components';
+import { useApp } from '../context/AppContext';
 
 export const ResetPasswordScreen = ({ onNavigateBack, onSubmitSuccess }) => {
   const [email, setEmail] = useState('');
   const isValid = /\S+@\S+\.\S+/.test(email);
 
-  const handleSend = () => {
-    onSubmitSuccess?.(email || 'vietanh2481@gmail.com');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { requestReset } = useApp();
+
+  const handleSend = async () => {
+    if (!isValid) {
+      setError('Please enter a valid email.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      const { devCode } = await requestReset(email);
+      onSubmitSuccess?.(email.trim().toLowerCase(), devCode);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -67,7 +85,9 @@ export const ResetPasswordScreen = ({ onNavigateBack, onSubmitSuccess }) => {
 
           <Space height={24} />
 
-          <Button text="Send me a code" onPress={handleSend} />
+          <FormMessage text={error} style={{ marginBottom: 14 }} />
+
+          <Button text="Send me a code" onPress={handleSend} loading={loading} />
 
           <Space height={16} />
 

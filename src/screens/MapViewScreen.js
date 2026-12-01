@@ -1,9 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
   Image,
-  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -11,13 +10,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
+import * as Location from 'expo-location';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../context/AppContext';
 import { appColors, radius } from '../constants/appColors';
-import { MAP_EVENTS } from '../data/events';
+import { CITY_REGION } from '../data/events';
+import { openDirections, distanceKm, formatDistance } from '../utils/maps';
 import {
   Text,
-  RealMap,
   TabBar,
   BackButton,
   SearchIcon,
@@ -39,41 +40,112 @@ const CATEGORIES = [
   { id: '4', title: 'Art' },
 ];
 
-
+// Ghim tuỳ biến: tròn đen, đang chọn thì cam + hiện giá
+const EventPin = ({ event, selected }) => (
+  <View style={styles.pinWrap}>
+    <View style={[styles.pin, selected && styles.pinSelected]}>
+      <Text
+        text={selected ? event.price : event.tag?.charAt(0) || '•'}
+        size={selected ? 11 : 12}
+        weight="800"
+        color={appColors.white}
+      />
+    </View>
+    <View style={[styles.pinTail, { borderTopColor: selected ? appColors.accent : appColors.primary }]} />
+  </View>
+);
 
 export const MapViewScreen = ({ onNavigateBack, onNavigateHome, onOpenProfile, onOpenMyEvents, onEventPress }) => {
-  const { isSaved, toggleSaved } = useApp();
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedEvent, setSelectedEvent] = useState(MAP_EVENTS[0]);
+  const { events, isSaved, toggleSaved } = useApp();
   const mapRef = useRef(null);
-  const cardListRef = useRef(null);
+  const listRef = useRef(null);
+  const regionRef = useRef(CITY_REGION);
 
-  const filteredEvents = MAP_EVENTS.filter((ev) => {
-    const matchesCategory = selectedCategory ? ev.categoryId === selectedCategory : true;
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [userLocation, setUserLocation] = useState(null);
+  const [locationDenied, setLocationDenied] = useState(false);
+
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matchesQuery = q
-      ? ev.title.toLowerCase().includes(q) || ev.location.toLowerCase().includes(q)
-      : true;
-    return matchesCategory && matchesQuery;
-  });
+    return events
+      .filter((e) => typeof e.latitude === 'number')
+      .filter((e) => !category || e.categoryId === category)
+      .filter((e) => !q || `${e.title} ${e.location}`.toLowerCase().includes(q))
+      .map((e) => ({ ...e, distance: distanceKm(userLocation, e) }))
+      .sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0));
+  }, [events, category, query, userLocation]);
 
-  const handleSelectEvent = (event, list = filteredEvents) => {
-    setSelectedEvent(event);
-    mapRef.current?.animateToEvent(event);
-    const index = list.findIndex((e) => e.id === event.id);
-    if (index >= 0) {
-      cardListRef.current?.scrollToOffset({ offset: index * (CARD_WIDTH + CARD_GAP), animated: true });
+  const selected = filtered.find((e) => e.id === selectedId) || filtered[0];
+
+  // Xin quyền vị trí 1 lần khi mở màn
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+          if (!cancelled) setLocationDenied(true);
+          return;
+        }
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        if (!cancelled) setUserLocation({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+      } catch {
+        if (!cancelled) setLocationDenied(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const focusEvent = (event, { scrollList = true } = {}) => {
+    if (!event) return;
+    setSelectedId(event.id);
+    mapRef.current?.animateToRegion(
+      {
+        latitude: event.latitude - 0.006, // lệch nhẹ để ghim không bị thẻ che
+        longitude: event.longitude,
+        latitudeDelta: Math.min(regionRef.current.latitudeDelta, 0.05),
+        longitudeDelta: Math.min(regionRef.current.longitudeDelta, 0.05),
+      },
+      350
+    );
+    if (scrollList) {
+      const index = filtered.findIndex((e) => e.id === event.id);
+      if (index >= 0) listRef.current?.scrollToOffset({ offset: index * (CARD_WIDTH + CARD_GAP), animated: true });
     }
   };
 
-  const handleCategoryPress = (catId) => {
-    setSelectedCategory(catId);
-    const matching = catId ? MAP_EVENTS.filter((e) => e.categoryId === catId) : MAP_EVENTS;
-    if (matching.length > 0) handleSelectEvent(matching[0], matching);
+  const zoom = (factor) => {
+    const r = regionRef.current;
+    mapRef.current?.animateToRegion(
+      {
+        ...r,
+        latitudeDelta: Math.min(Math.max(r.latitudeDelta * factor, 0.004), 1.5),
+        longitudeDelta: Math.min(Math.max(r.longitudeDelta * factor, 0.004), 1.5),
+      },
+      250
+    );
   };
 
+  const goToMe = () => {
+    const target = userLocation ? { ...userLocation, latitudeDelta: 0.04, longitudeDelta: 0.04 } : CITY_REGION;
+    mapRef.current?.animateToRegion(target, 350);
+  };
+
+  const showAll = () => {
+    setCategory(null);
+    setQuery('');
+    const coords = events.filter((e) => typeof e.latitude === 'number').map((e) => ({ latitude: e.latitude, longitude: e.longitude }));
+    if (userLocation) coords.push(userLocation);
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 200, right: 60, bottom: 320, left: 60 },
+      animated: true,
+    });
+  };
 
   const handleTab = (key) => {
     if (key === 'explore') onNavigateHome?.();
@@ -85,18 +157,34 @@ export const MapViewScreen = ({ onNavigateBack, onNavigateHome, onOpenProfile, o
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
 
-      <Image
-        source={require('../../img/map_background.jpg')}
-        style={StyleSheet.absoluteFillObject}
-        resizeMode="cover"
-      />
-
-      <RealMap
+      <MapView
         ref={mapRef}
-        events={filteredEvents}
-        selectedEvent={selectedEvent}
-        onSelectEvent={(ev) => handleSelectEvent(ev)}
-      />
+        style={StyleSheet.absoluteFill}
+        initialRegion={CITY_REGION}
+        onRegionChangeComplete={(r) => {
+          regionRef.current = r;
+        }}
+        showsUserLocation
+        showsMyLocationButton={false}
+        showsCompass={false}
+        toolbarEnabled={false}
+      >
+        {filtered.map((event) => {
+          const isSel = selected?.id === event.id;
+          return (
+            <Marker
+              key={`${event.id}-${isSel ? 'on' : 'off'}`}
+              coordinate={{ latitude: event.latitude, longitude: event.longitude }}
+              onPress={() => focusEvent(event)}
+              anchor={{ x: 0.5, y: 1 }}
+              zIndex={isSel ? 10 : 1}
+              tracksViewChanges={false}
+            >
+              <EventPin event={event} selected={isSel} />
+            </Marker>
+          );
+        })}
+      </MapView>
 
       {/* Header nổi */}
       <View style={[styles.header, { paddingTop: insets.top + 8 }]} pointerEvents="box-none">
@@ -107,7 +195,7 @@ export const MapViewScreen = ({ onNavigateBack, onNavigateHome, onOpenProfile, o
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search around District 1"
+              placeholder="Search events on the map"
               placeholderTextColor={appColors.textLight}
               style={styles.searchInput}
               returnKeyType="search"
@@ -119,104 +207,112 @@ export const MapViewScreen = ({ onNavigateBack, onNavigateHome, onOpenProfile, o
               </TouchableOpacity>
             )}
           </View>
-          <TouchableOpacity
-            style={styles.filterBtn}
-            activeOpacity={0.85}
-            onPress={() => {
-              handleCategoryPress(null);
-              mapRef.current?.recenter();
-            }}
-          >
+          <TouchableOpacity style={styles.filterBtn} activeOpacity={0.85} onPress={showAll}>
             <FilterIcon size={17} color={appColors.white} />
           </TouchableOpacity>
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
           {CATEGORIES.map((cat) => {
-            const isSelected = selectedCategory === cat.id;
+            const active = category === cat.id;
             return (
               <TouchableOpacity
                 key={cat.title}
-                onPress={() => handleCategoryPress(cat.id)}
+                onPress={() => setCategory(cat.id)}
                 activeOpacity={0.8}
-                style={[styles.chip, isSelected && styles.chipActive]}
+                style={[styles.chip, active && styles.chipActive]}
               >
-                <Text text={cat.title} size={13} weight="600" color={isSelected ? appColors.white : appColors.text} />
+                <Text text={cat.title} size={13} weight="600" color={active ? appColors.white : appColors.text} />
               </TouchableOpacity>
             );
           })}
         </ScrollView>
       </View>
 
-      {/* Zoom controls */}
+      {/* Zoom & vị trí */}
       <View style={[styles.controls, { top: insets.top + 150 }]}>
-        <TouchableOpacity style={styles.control} onPress={() => mapRef.current?.zoomIn()} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.control} onPress={() => zoom(0.5)} activeOpacity={0.7}>
           <PlusIcon size={14} color={appColors.text} />
         </TouchableOpacity>
         <View style={styles.controlDivider} />
-        <TouchableOpacity style={styles.control} onPress={() => mapRef.current?.zoomOut()} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.control} onPress={() => zoom(2)} activeOpacity={0.7}>
           <View style={styles.minus} />
         </TouchableOpacity>
         <View style={styles.controlDivider} />
-        <TouchableOpacity style={styles.control} onPress={() => mapRef.current?.recenter()} activeOpacity={0.7}>
+        <TouchableOpacity style={styles.control} onPress={goToMe} activeOpacity={0.7}>
           <Image source={require('../../img/Navigation.png')} style={styles.navIcon} resizeMode="contain" />
         </TouchableOpacity>
       </View>
 
-      {/* Result counter */}
-      <View style={[styles.counter, { bottom: insets.bottom + 230 }]}>
-        <Text text={`${filteredEvents.length} happening near you`} size={12} weight="700" color={appColors.white} />
+      {/* Bộ đếm / trạng thái vị trí */}
+      <View style={[styles.counter, { bottom: insets.bottom + 236 }]}>
+        <Text
+          text={
+            locationDenied
+              ? `${filtered.length} events · location off`
+              : userLocation
+              ? `${filtered.length} events · sorted by distance`
+              : `${filtered.length} events`
+          }
+          size={12}
+          weight="700"
+          color={appColors.white}
+        />
       </View>
 
-      {/* Carousel */}
+      {/* Carousel thẻ sự kiện */}
       <View style={[styles.cardsWrap, { bottom: insets.bottom + 82 }]}>
         <FlatList
-          ref={cardListRef}
-          data={filteredEvents}
+          ref={listRef}
+          data={filtered}
           keyExtractor={(item) => item.id}
           horizontal
           showsHorizontalScrollIndicator={false}
           snapToInterval={CARD_WIDTH + CARD_GAP}
           decelerationRate="fast"
           contentContainerStyle={styles.cardList}
+          ListEmptyComponent={
+            <View style={[styles.card, styles.emptyCard]}>
+              <Text text="No events match this filter." size={14} color={appColors.textSecondary} />
+            </View>
+          }
           onMomentumScrollEnd={(e) => {
             const index = Math.round(e.nativeEvent.contentOffset.x / (CARD_WIDTH + CARD_GAP));
-            const ev = filteredEvents[index];
-            if (ev) {
-              setSelectedEvent(ev);
-              mapRef.current?.animateToEvent(ev);
-            }
+            if (filtered[index]) focusEvent(filtered[index], { scrollList: false });
           }}
           renderItem={({ item }) => {
-            const isBookmarked = isSaved(item.id);
-            const isActive = selectedEvent?.id === item.id;
+            const active = selected?.id === item.id;
+            const saved = isSaved(item.id);
             return (
               <TouchableOpacity
                 activeOpacity={0.92}
                 onPress={() => onEventPress?.(item)}
-                style={[styles.card, isActive && styles.cardActive]}
+                style={[styles.card, active && styles.cardActive]}
               >
                 <Image source={item.image} style={styles.cardImage} resizeMode="cover" />
                 <View style={styles.cardBody}>
                   <View style={styles.cardTop}>
-                    <Text text={item.dateLabel} size={11} weight="600" color={appColors.textSecondary} style={{ flex: 1 }} />
-                    <TouchableOpacity
-                      onPress={() => toggleSaved(item.id)}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    >
-                      <BookmarkIcon
-                        size={14}
-                        filled={isBookmarked}
-                        color={isBookmarked ? appColors.accent : appColors.textLight}
-                      />
+                    <Text text={item.dateLabel} size={11} weight="600" color={appColors.textSecondary} style={{ flex: 1 }} numberOfLines={1} />
+                    <TouchableOpacity onPress={() => toggleSaved(item.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <BookmarkIcon size={14} filled={saved} color={saved ? appColors.accent : appColors.textLight} />
                     </TouchableOpacity>
                   </View>
                   <Text text={item.title} size={14} weight="700" color={appColors.text} numberOfLines={2} style={styles.cardTitle} />
                   <View style={styles.cardBottom}>
-                    <Text text={item.price} size={13} weight="800" color={appColors.text} />
-                    <View style={styles.goBtn}>
-                      <ArrowIcon size={13} color={appColors.white} />
+                    <View style={{ flex: 1 }}>
+                      <Text text={item.price} size={13} weight="800" color={appColors.text} />
+                      {item.distance != null && (
+                        <Text text={`${formatDistance(item.distance)} away`} size={11} color={appColors.textSecondary} />
+                      )}
                     </View>
+                    <TouchableOpacity
+                      style={styles.directionsBtn}
+                      onPress={() => openDirections(item)}
+                      activeOpacity={0.85}
+                    >
+                      <ArrowIcon size={12} color={appColors.white} />
+                      <Text text="Directions" size={11} weight="700" color={appColors.white} />
+                    </TouchableOpacity>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -233,31 +329,15 @@ export const MapViewScreen = ({ onNavigateBack, onNavigateHome, onOpenProfile, o
 const shadow = {
   shadowColor: '#000',
   shadowOffset: { width: 0, height: 6 },
-  shadowOpacity: 0.08,
+  shadowOpacity: 0.1,
   shadowRadius: 14,
   elevation: 6,
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: appColors.surface,
-  },
-  header: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: 'transparent',
-    zIndex: 999,
-    elevation: 25,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 18,
-    gap: 10,
-  },
+  container: { flex: 1, backgroundColor: appColors.surface },
+  header: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 999, elevation: 25 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 18, gap: 10 },
   searchBox: {
     flex: 1,
     height: 48,
@@ -269,12 +349,7 @@ const styles = StyleSheet.create({
     gap: 10,
     ...shadow,
   },
-  searchInput: {
-    flex: 1,
-    color: appColors.text,
-    fontSize: 14,
-    height: '100%',
-  },
+  searchInput: { flex: 1, color: appColors.text, fontSize: 14, height: '100%' },
   filterBtn: {
     width: 48,
     height: 48,
@@ -284,22 +359,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     ...shadow,
   },
-  chips: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 6,
-    gap: 8,
-  },
-  chip: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-    backgroundColor: appColors.white,
-    ...shadow,
-  },
-  chipActive: {
-    backgroundColor: appColors.primary,
-  },
+  chips: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 6, gap: 8 },
+  chip: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: appColors.white, ...shadow },
+  chipActive: { backgroundColor: appColors.primary },
   controls: {
     position: 'absolute',
     right: 18,
@@ -311,27 +373,10 @@ const styles = StyleSheet.create({
     ...shadow,
     elevation: 26,
   },
-  control: {
-    height: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  controlDivider: {
-    height: 1,
-    marginHorizontal: 12,
-    backgroundColor: appColors.border,
-  },
-  minus: {
-    width: 14,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: appColors.text,
-  },
-  navIcon: {
-    width: 16,
-    height: 16,
-    tintColor: appColors.text,
-  },
+  control: { height: 42, alignItems: 'center', justifyContent: 'center' },
+  controlDivider: { height: 1, marginHorizontal: 12, backgroundColor: appColors.border },
+  minus: { width: 14, height: 2, borderRadius: 1, backgroundColor: appColors.text },
+  navIcon: { width: 16, height: 16, tintColor: appColors.text },
   counter: {
     position: 'absolute',
     left: 18,
@@ -340,21 +385,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: appColors.primary,
     zIndex: 900,
+    elevation: 12,
   },
-  cardsWrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 900,
-    elevation: 10,
-  },
-  cardList: {
-    paddingHorizontal: 32,
-    gap: CARD_GAP,
-  },
+  cardsWrap: { position: 'absolute', left: 0, right: 0, zIndex: 900, elevation: 10 },
+  cardList: { paddingHorizontal: 32, gap: CARD_GAP },
   card: {
     width: CARD_WIDTH,
-    height: 128,
+    height: 132,
     borderRadius: radius.lg,
     backgroundColor: appColors.white,
     padding: 10,
@@ -363,39 +400,45 @@ const styles = StyleSheet.create({
     borderColor: appColors.white,
     ...shadow,
   },
-  cardActive: {
-    borderColor: appColors.primary,
-  },
-  cardImage: {
-    width: 104,
-    height: '100%',
-    borderRadius: radius.md,
-    backgroundColor: appColors.surface,
-  },
-  cardBody: {
-    flex: 1,
-    marginLeft: 12,
-    justifyContent: 'space-between',
-  },
-  cardTop: {
+  emptyCard: { alignItems: 'center', justifyContent: 'center' },
+  cardActive: { borderColor: appColors.primary },
+  cardImage: { width: 100, height: '100%', borderRadius: radius.md, backgroundColor: appColors.surface },
+  cardBody: { flex: 1, marginLeft: 12, justifyContent: 'space-between' },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardTitle: { lineHeight: 19 },
+  cardBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 8 },
+  directionsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  cardTitle: {
-    lineHeight: 19,
-  },
-  cardBottom: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  goBtn: {
-    width: 32,
+    gap: 6,
+    paddingHorizontal: 12,
     height: 32,
     borderRadius: 16,
     backgroundColor: appColors.primary,
+  },
+  // Ghim
+  pinWrap: { alignItems: 'center' },
+  pin: {
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: appColors.primary,
+    borderWidth: 2.5,
+    borderColor: appColors.white,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pinSelected: { backgroundColor: appColors.accent, height: 34 },
+  pinTail: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 7,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    marginTop: -1,
   },
 });
 

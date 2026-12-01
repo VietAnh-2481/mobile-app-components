@@ -3,12 +3,11 @@ import { View, StyleSheet, ScrollView, TouchableOpacity, Image, StatusBar } from
 import { appColors, radius } from '../constants/appColors';
 import { Text, ScreenHeader } from '../components';
 import { useApp } from '../context/AppContext';
-import { getEventById } from '../data/events';
 
 const GROUPS = ['Today', 'Earlier'];
 
 export const NotificationsScreen = ({ onNavigateBack, onOpenEvent }) => {
-  const { notifications, unreadCount, markRead, markAllRead } = useApp();
+  const { notifications, unreadCount, markRead, markAllRead, getEventById } = useApp();
 
   const handlePress = (n) => {
     markRead(n.id);

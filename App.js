@@ -24,7 +24,8 @@ const ROOT_SCREENS = ['splash', 'onboarding', 'login', 'home'];
 export default function App() {
   // Ngăn xếp màn hình: phần tử cuối là màn đang hiển thị
   const [stack, setStack] = useState(['splash']);
-  const [userEmail, setUserEmail] = useState('vietanh2481@gmail.com');
+  // Thông tin cho màn xác thực OTP: email, mục đích (verify | reset), mã demo từ server
+  const [otp, setOtp] = useState({ email: '', purpose: 'verify', devCode: null });
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [myEventsTab, setMyEventsTab] = useState('tickets');
@@ -98,8 +99,8 @@ export default function App() {
         return (
           <SignUpScreen
             onNavigateToLogin={() => backTo('login')}
-            onSignUpSuccess={(email) => {
-              if (email) setUserEmail(email);
+            onSignUpSuccess={(email, devCode) => {
+              setOtp({ email, purpose: 'verify', devCode });
               navigate('verification');
             }}
           />
@@ -108,8 +109,8 @@ export default function App() {
         return (
           <ResetPasswordScreen
             onNavigateBack={() => goBack('login')}
-            onSubmitSuccess={(email) => {
-              if (email) setUserEmail(email);
+            onSubmitSuccess={(email, devCode) => {
+              setOtp({ email, purpose: 'reset', devCode });
               navigate('verification');
             }}
           />
@@ -117,7 +118,10 @@ export default function App() {
       case 'verification':
         return (
           <VerificationScreen
-            email={userEmail}
+            key={`${otp.email}-${otp.purpose}`}
+            email={otp.email}
+            purpose={otp.purpose}
+            devCode={otp.devCode}
             onNavigateBack={() => goBack('login')}
             onVerifySuccess={() => resetTo('home')}
           />

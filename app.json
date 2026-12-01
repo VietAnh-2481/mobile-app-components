@@ -27,6 +27,12 @@
           "resizeMode": "contain",
           "backgroundColor": "#111111"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Evently uses your location to show events near you on the map."
+        }
       ]
     ],
     "description": "Discover events around Ho Chi Minh City — minimal React Native (Expo) app."

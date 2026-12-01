@@ -6,10 +6,17 @@
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "server": "npm --prefix backend start",
+    "server:dev": "npm --prefix backend run dev",
+    "server:test": "npm --prefix backend test",
+    "server:reset": "npm --prefix backend run reset",
+    "postinstall": "npm --prefix backend install --no-audit --no-fund"
   },
   "dependencies": {
     "expo": "~58.1.0",
+    "expo-constants": "~58.0.16",
+    "expo-location": "~58.0.23",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "react": "19.3.0",
