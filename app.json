@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "RNComponent",
-    "slug": "RNComponent",
+    "name": "Evently",
+    "slug": "evently",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,7 +12,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#111111"
       }
     },
     "web": {
@@ -25,9 +25,10 @@
         {
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#111111"
         }
       ]
-    ]
+    ],
+    "description": "Discover events around Ho Chi Minh City — minimal React Native (Expo) app."
   }
 }

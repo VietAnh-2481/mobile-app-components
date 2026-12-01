@@ -51,6 +51,21 @@ RNComponent/
 
 ---
 
+## ⚡ Chạy nhanh (chấm bài)
+
+```bash
+git clone https://github.com/VietAnh-2481/mobile-app-components.git
+cd mobile-app-components
+npm install
+npx expo start --clear
+```
+
+Mở **Expo Go** (tương thích SDK 58) trên điện thoại và quét mã QR hiện trong terminal. Nếu điện thoại không cùng mạng với máy tính, chạy `npx expo start --tunnel`.
+
+**Luồng demo gợi ý:** Splash → Onboarding → Log in → Home → mở một sự kiện → Reserve a spot → chọn vé → xem vé (QR) → tab Events (My Events) → chuông thông báo → Profile → Log out.
+
+---
+
 ## 🚀 Cài đặt & Khởi chạy
 
 ### 1. Yêu cầu môi trường
