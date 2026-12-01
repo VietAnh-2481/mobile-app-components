@@ -268,14 +268,44 @@ const lanAddresses = () =>
     .filter((i) => i && i.family === 'IPv4' && !i.internal)
     .map((i) => i.address);
 
+// Cổng bị chiếm: kiểm tra xem có phải Evently API đang chạy sẵn không, rồi báo rõ ràng
+const handlePortInUse = async () => {
+  let ours = false;
+  try {
+    const res = await fetch(`http://127.0.0.1:${PORT}/api/health`, { signal: AbortSignal.timeout(1500) });
+    const data = await res.json();
+    ours = data && data.name === 'evently-api';
+  } catch {
+    ours = false;
+  }
+
+  if (ours) {
+    console.log(`\nEvently API is already running on port ${PORT} (started in another terminal).`);
+    console.log('Nothing to do — the app can use it. Close the other terminal first if you want to restart it.\n');
+    process.exit(0);
+  }
+
+  console.error(`\nPort ${PORT} is used by another program.`);
+  console.error('Fix it with one of these:');
+  console.error(`  1. Find and stop it (PowerShell):  Get-NetTCPConnection -LocalPort ${PORT} | Select OwningProcess`);
+  console.error('                                     Stop-Process -Id <OwningProcess>');
+  console.error('  2. Or use another port:            $env:PORT=4001; npm run server');
+  console.error('     and start the app with:         $env:EXPO_PUBLIC_API_URL="http://<your-PC-IP>:4001"; npx expo start\n');
+  process.exit(1);
+};
+
 if (require.main === module) {
   db.load();
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`\nEvently API running on port ${PORT}`);
     console.log(`  Local:   http://localhost:${PORT}/api/health`);
     lanAddresses().forEach((ip) => console.log(`  Network: http://${ip}:${PORT}/api/health`));
     console.log(`  Data:    ${db.DB_PATH}`);
     console.log('  Demo login: vietanh2481@gmail.com / 123456\n');
+  });
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') return handlePortInUse();
+    throw err;
   });
 }
 
